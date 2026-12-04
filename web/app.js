@@ -2,8 +2,16 @@ import {
   FilesetResolver,
   PoseLandmarker,
 } from "./vendor/mediapipe/vision_bundle.mjs";
-import { averageTime, hipDrop, measure, reaction, startFrame } from "./metrics.js";
-import { drawGuides, drawPose } from "./skeleton.js";
+import {
+  averageTime,
+  handReaction,
+  handStart,
+  hipDrop,
+  measure,
+  reaction,
+  startFrame,
+} from "./metrics.js";
+import { drawGuides, drawHandGuides, drawPose } from "./skeleton.js";
 
 const KEEP_S = 12;
 const CUE_VISIBLE_MS = 900;
@@ -18,7 +26,31 @@ const overlay = $("overlay");
 const cue = $("cue");
 const status = $("status");
 
+// Dive: the whole body, 2–3 m from the camera. Hand: seated at the PC,
+// reaching a hand towards the ball.
+const MODES = {
+  dive: {
+    start: startFrame,
+    reaction,
+    draw: drawGuides,
+    ready: "Stå 2–3 meter fra kameraet, med ansiktet mot det og hele kroppen i bildet.",
+    wait: "Still deg i grunnstilling og vent på ballen.",
+    go: "Stup!",
+    miss: "Fant ingen stup",
+  },
+  hand: {
+    start: handStart,
+    reaction: handReaction,
+    draw: drawHandGuides,
+    ready: "Sitt foran kameraet med hendene foran brystet, synlige i bildet.",
+    wait: "Hendene foran brystet. Vent på ballen.",
+    go: "Strekk hånden mot ballen!",
+    miss: "Fant ingen bevegelse",
+  },
+};
+
 const state = {
+  mode: "dive",
   landmarker: null,
   frames: [],
   cueT: null,
@@ -81,7 +113,7 @@ function processFrame() {
   const lm = res.landmarks[0];
   const frame = lm
     ? { t, ...measure(lm) }
-    : { t, shoulderX: null, shoulderWidth: null, hipY: null, floorY: null };
+    : { t, shoulderX: null, shoulderWidth: null, hipY: null, floorY: null, leftWristX: null, rightWristX: null };
   state.frames.push(frame);
   state.frames = state.frames.filter((f) => f.t > t - KEEP_S);
 
@@ -90,9 +122,10 @@ function processFrame() {
   if (lm) {
     drawPose(ctx, lm, overlay.width, overlay.height);
     // Before the ball the lines follow the keeper. From the ball they stay put.
+    const mode = MODES[state.mode];
     const guide =
-      state.cueT === null ? startFrame([frame], t) : startFrame(state.frames, state.cueT);
-    drawGuides(ctx, lm, guide, overlay.width, overlay.height);
+      state.cueT === null ? mode.start([frame], t) : mode.start(state.frames, state.cueT);
+    mode.draw(ctx, lm, guide, overlay.width, overlay.height);
   }
   updateResult(t);
 }
@@ -107,7 +140,7 @@ function loop() {
 function updateResult(t) {
   if (state.cueT === null || state.done) return;
   if (!state.reaction) {
-    const found = reaction(state.frames, state.cueT);
+    const found = MODES[state.mode].reaction(state.frames, state.cueT);
     if (found) {
       // The camera view is mirrored, so flip the side to match the screen.
       const direction = found.direction === "left" ? "right" : "left";
@@ -118,7 +151,7 @@ function updateResult(t) {
   if (t - state.cueT < RESULT_WINDOW_S) return;
   state.done = true;
   const r = state.reaction;
-  if (r && !r.falseStart) {
+  if (r && !r.falseStart && state.mode === "dive") {
     r.drop = hipDrop(state.frames, state.cueT, state.cueT + RESULT_WINDOW_S);
     $("drop").textContent = r.drop === null ? "–" : `${Math.round(r.drop * 100)} %`;
   }
@@ -135,12 +168,12 @@ function finishTrial(result) {
     setStatus("Serien er ferdig. Velg antall og start på nytt for en ny serie.");
     return;
   }
-  setStatus(`Klar for reaksjon ${series.trials.length + 1} av ${series.total}. Still deg i grunnstilling …`);
+  setStatus(`${MODES[state.mode].wait} Reaksjon ${series.trials.length + 1} av ${series.total}.`);
   series.timer = setTimeout(cueBall, between(NEXT_CUE_MS));
 }
 
 function trialText(r) {
-  if (!r) return "Fant ingen stup";
+  if (!r) return MODES[state.mode].miss;
   if (r.falseStart) return "Tjuvstart";
   const side = r.rightSide ? "riktig side" : "feil side";
   const drop = r.drop === null || r.drop === undefined ? "" : `, hoftene sank ${Math.round(r.drop * 100)} %`;
@@ -186,7 +219,8 @@ async function useCamera() {
     $("btn-camera").hidden = true;
     $("btn-reaction").hidden = false;
     $("count-wrap").hidden = false;
-    setStatus("Stå 2–3 meter fra kameraet, med ansiktet mot det og hele kroppen i bildet.");
+    $("modes").hidden = false;
+    setStatus(MODES[state.mode].ready);
     state.looping = true;
     loop();
   } catch {
@@ -201,7 +235,7 @@ function cueBall() {
   cue.hidden = false;
   state.cueSide = side;
   state.cueT = now();
-  setStatus(`Stup! Reaksjon ${state.series.trials.length + 1} av ${state.series.total}`);
+  setStatus(`${MODES[state.mode].go} Reaksjon ${state.series.trials.length + 1} av ${state.series.total}`);
   setTimeout(() => {
     cue.hidden = true;
   }, CUE_VISIBLE_MS);
@@ -215,7 +249,8 @@ function startSeries() {
   $("btn-reaction").hidden = true;
   $("btn-stop").hidden = false;
   $("count").disabled = true;
-  setStatus(`Still deg i grunnstilling og vent på ballen. Reaksjon 1 av ${state.series.total}.`);
+  for (const b of document.querySelectorAll("#modes button")) b.disabled = true;
+  setStatus(`${MODES[state.mode].wait} Reaksjon 1 av ${state.series.total}.`);
   state.series.timer = setTimeout(cueBall, between(FIRST_CUE_MS));
 }
 
@@ -227,9 +262,23 @@ function stopSeries() {
   $("btn-reaction").hidden = false;
   $("btn-stop").hidden = true;
   $("count").disabled = false;
+  for (const b of document.querySelectorAll("#modes button")) b.disabled = false;
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  for (const b of document.querySelectorAll("#modes button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+  }
+  $("drop-box").hidden = mode !== "dive";
+  clearResult();
+  if (state.looping) setStatus(MODES[mode].ready);
 }
 
 $("btn-camera").addEventListener("click", useCamera);
+for (const b of document.querySelectorAll("#modes button")) {
+  b.addEventListener("click", () => setMode(b.dataset.mode));
+}
 $("btn-reaction").addEventListener("click", startSeries);
 $("btn-stop").addEventListener("click", () => {
   stopSeries();

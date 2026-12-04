@@ -2,8 +2,8 @@
 // Landmarks are normalised: x and y in 0..1, y grows downwards.
 //
 // Three rules, all measured from the frame at the moment the ball lights up:
-// - reaction time: time until the point between the shoulders is more than
-//   half a shoulder width away from where it stood
+// - reaction time: time until the point between the shoulders (dive) or a
+//   wrist (hand) is more than half a shoulder width sideways from where it was
 // - side: which way that point went
 // - hip drop: how much lower the hips got, as a share of their height above
 //   the ankles
@@ -11,6 +11,8 @@
 export const LM = {
   leftShoulder: 11,
   rightShoulder: 12,
+  leftWrist: 15,
+  rightWrist: 16,
   leftHip: 23,
   rightHip: 24,
   leftAnkle: 27,
@@ -26,9 +28,9 @@ function visible(p) {
 }
 
 /**
- * The four numbers the rules need from one frame, or null for each one the
- * model cannot see: shoulderX (point between the shoulders), shoulderWidth,
- * hipY (point between the hips) and floorY (the lower ankle).
+ * What the rules need from one frame, or null for each part the model cannot
+ * see: shoulderX (point between the shoulders), shoulderWidth, hipY (point
+ * between the hips), floorY (the lower ankle) and the x of each wrist.
  */
 export function measure(lm) {
   const ls = lm[LM.leftShoulder];
@@ -43,6 +45,8 @@ export function measure(lm) {
     shoulderWidth: shoulders ? Math.abs(ls.x - rs.x) : null,
     hipY: hips ? (lh.y + rh.y) / 2 : null,
     floorY: ankles.length ? Math.max(...ankles.map((a) => a.y)) : null,
+    leftWristX: visible(lm[LM.leftWrist]) ? lm[LM.leftWrist].x : null,
+    rightWristX: visible(lm[LM.rightWrist]) ? lm[LM.rightWrist].x : null,
   };
 }
 
@@ -109,4 +113,40 @@ export function averageTime(trials) {
   const times = trials.filter((r) => r && !r.falseStart).map((r) => r.time);
   if (times.length === 0) return null;
   return times.reduce((s, t) => s + t, 0) / times.length;
+}
+
+const WRISTS = ["leftWristX", "rightWristX"];
+
+/** Hand mode: the last frame at or before the cue with shoulders and a wrist. */
+export function handStart(series, cueT) {
+  let start = null;
+  for (const f of series) {
+    const wrist = WRISTS.some((w) => f[w] !== null && f[w] !== undefined);
+    if (f.t <= cueT && f.shoulderWidth > 0 && wrist) start = f;
+  }
+  return start;
+}
+
+/**
+ * Hand mode: the same rule as the dive, on the wrists. The clock stops when
+ * either wrist is more than half a shoulder width sideways from its start.
+ */
+export function handReaction(series, cueT) {
+  const start = handStart(series, cueT);
+  if (!start) return null;
+  const limit = start.shoulderWidth / 2;
+  for (const f of series) {
+    if (f.t <= cueT) continue;
+    for (const w of WRISTS) {
+      if (start[w] === null || f[w] === null || f[w] === undefined) continue;
+      if (Math.abs(f[w] - start[w]) <= limit) continue;
+      const time = f.t - cueT;
+      return {
+        time,
+        direction: f[w] < start[w] ? "left" : "right",
+        falseStart: time < FALSE_START_S,
+      };
+    }
+  }
+  return null;
 }

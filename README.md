@@ -1,7 +1,8 @@
 # Pose-analyse for keepere
 
 En nettside som legger et skjelett over en keeper i sanntid og måler tre ting
-i en reaksjonstest: reaksjonstid, side og hvor mye hoftene sank. Laget for
+i en reaksjonstest: reaksjonstid, side og hvor mye hoftene sank. I modusen
+«Hånd» kan testen tas sittende foran PC-en. Laget for
 workshopen «KI i keepertreningen» på Cupfinaleseminaret 11.12.2026, og for at
 keepertrenere skal kunne bruke den selv etterpå.
 
@@ -26,12 +27,15 @@ npm start
 1. Trykk «Bruk kamera» og gi nettleseren tilgang.
 2. Still keeperen 2–3 meter fra kameraet, med ansiktet mot det og hele
    kroppen i bildet.
-3. Velg antall reaksjoner (3, 5 eller 10) og trykk «Start reaksjonstest».
-4. Første ball lyser opp etter 3–5 sekunder, på venstre eller høyre side.
+3. Velg «Stup» eller «Hånd». I «Hånd» sitter du foran kameraet med hendene
+   foran brystet og strekker hånden mot ballen. Da måles bare reaksjonstid og
+   side.
+4. Velg antall reaksjoner (3, 5 eller 10) og trykk «Start reaksjonstest».
+5. Første ball lyser opp etter 3–5 sekunder, på venstre eller høyre side.
    Deretter går det minst 10 sekunder mellom hver ball.
-5. Keeperen stuper mot ballen. Tallene for hvert forsøk kommer i listen
+6. Keeperen stuper mot ballen. Tallene for hvert forsøk kommer i listen
    «Forsøk» etter to sekunder, sammen med snittet så langt.
-6. «Stopp» avslutter serien. Tidene står til du starter en ny.
+7. «Stopp» avslutter serien. Tidene står til du starter en ny.
 
 Kamerabildet er speilvendt, som et speil. Venstre og høyre gjelder slik
 bildet vises på skjermen.
@@ -45,6 +49,7 @@ midt mellom hoftene. Alt måles fra bildet i det øyeblikket ballen lyser.
 | Tall | Regel |
 | --- | --- |
 | Reaksjonstid | Fra ballen lyser til den turkise prikken krysser en oransje strek |
+| Hånd | Samme regel på håndleddene: første håndledd som krysser sin oransje strek |
 | Side | Riktig når prikken krysser streken på samme side som ballen |
 | Hoftene sank | Hvor mye lavere den røde prikken kom de to første sekundene |
 | Snitt | Gjennomsnittet av reaksjonstidene i serien, uten tjuvstart og bom |

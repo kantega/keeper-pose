@@ -88,3 +88,34 @@ export function drawGuides(ctx, lm, guide, width, height) {
   dot(11, 12, "#06b3c6");
   dot(23, 24, "#ee3a64");
 }
+
+/**
+ * Hand mode: a short orange line half a shoulder width out on each side of
+ * each wrist in `guide`, and a turquoise dot on each wrist now.
+ */
+export function drawHandGuides(ctx, lm, guide, width, height) {
+  const scale = Math.max(2, width / 320);
+  const wrists = [
+    [15, "leftWristX"],
+    [16, "rightWristX"],
+  ];
+  for (const [i, key] of wrists) {
+    if (!seen(lm[i])) continue;
+    const y = lm[i].y * height;
+    if (guide && guide[key] !== null && guide[key] !== undefined) {
+      ctx.strokeStyle = "#f49727";
+      ctx.lineWidth = 1.5 * scale;
+      for (const side of [-1, 1]) {
+        const x = (guide[key] + (side * guide.shoulderWidth) / 2) * width;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 25 * scale);
+        ctx.lineTo(x, y + 25 * scale);
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = "#06b3c6";
+    ctx.beginPath();
+    ctx.arc(lm[i].x * width, y, 5 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}

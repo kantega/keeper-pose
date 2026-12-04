@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { averageTime, hipDrop, measure, reaction, startFrame } from "../web/metrics.js";
+import {
+  averageTime,
+  handReaction,
+  handStart,
+  hipDrop,
+  measure,
+  reaction,
+  startFrame,
+} from "../web/metrics.js";
 
 function pose(overrides = {}) {
   const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }));
@@ -85,4 +93,31 @@ test("averageTime skips false starts and missing stups", () => {
   const trials = [{ time: 0.4 }, { time: 0.05, falseStart: true }, null, { time: 0.5 }];
   assert.equal(averageTime(trials).toFixed(2), "0.45");
   assert.equal(averageTime([null]), null);
+});
+
+// Seated at the PC: shoulders and wrists, no hips or ankles.
+function hand(t, leftWristX = 0.45, rightWristX = 0.55) {
+  return { t, shoulderX: 0.5, shoulderWidth: 0.1, hipY: null, floorY: null, leftWristX, rightWristX };
+}
+
+test("measure gives the wrists", () => {
+  const m = measure(pose({ 15: { x: 0.4, y: 0.4 }, 16: { x: 0.6, y: 0.4, visibility: 0.1 } }));
+  assert.equal(m.leftWristX, 0.4);
+  assert.equal(m.rightWristX, null);
+});
+
+test("handStart needs shoulders and one wrist, not hips", () => {
+  assert.equal(handStart([hand(1)], 1).t, 1);
+  assert.equal(handStart([{ ...hand(1), leftWristX: null, rightWristX: null }], 1), null);
+});
+
+test("handReaction stops when a wrist crosses half a shoulder width", () => {
+  // Right wrist starts at 0.55. The line is at 0.60.
+  const series = [hand(1), hand(1.2, 0.45, 0.58), hand(1.35, 0.45, 0.62)];
+  const r = handReaction(series, 1);
+  assert.equal(r.time.toFixed(2), "0.35");
+  assert.equal(r.direction, "right");
+  assert.equal(handReaction([hand(1), hand(1.3, 0.38)], 1).direction, "left");
+  assert.equal(handReaction([hand(1), hand(1.05, 0.3)], 1).falseStart, true);
+  assert.equal(handReaction([hand(1), hand(1.5, 0.47, 0.57)], 1), null);
 });
