@@ -14,35 +14,52 @@
 
 <main class="layout">
   <section class="stage-wrap">
-    <div id="stage" class="stage">
+    <div id="stage" class="stage mirrored">
       <video id="video" playsinline muted></video>
       <canvas id="overlay"></canvas>
       <div id="cue" class="cue" hidden></div>
     </div>
     <div class="controls">
       <button id="btn-camera" type="button" disabled>Bruk kamera</button>
-      <label id="btn-upload" class="button" aria-disabled="true">
-        Last opp video
-        <input id="file" type="file" accept="video/*" disabled>
+      <label id="count-wrap" class="count" hidden>Antall
+        <select id="count">
+          <option>3</option>
+          <option selected>5</option>
+          <option>10</option>
+        </select>
       </label>
-      <button id="btn-reaction" type="button" class="accent" hidden>Reaksjonstest</button>
-      <button id="btn-shot" type="button" class="accent" hidden>Marker skudd</button>
-      <button id="btn-reset" type="button" class="ghost">Nullstill</button>
+      <button id="btn-reaction" type="button" class="accent" hidden>Start reaksjonstest</button>
+      <button id="btn-stop" type="button" class="ghost" hidden>Stopp</button>
     </div>
     <p class="privacy">Bildet analyseres på denne maskinen. Ingenting sendes eller lagres.</p>
   </section>
 
   <aside class="panel">
     <dl class="metrics">
-      <div><dt>Kneknekk</dt><dd id="knee">–</dd></div>
       <div><dt>Reaksjonstid</dt><dd id="reaction">–</dd></div>
-      <div><dt>Retning</dt><dd id="direction">–</dd></div>
-      <div><dt>Lavest tyngdepunkt etter signalet</dt><dd id="lowest">–</dd></div>
+      <div><dt>Side</dt><dd id="side">–</dd></div>
+      <div><dt>Hoftene sank</dt><dd id="drop">–</dd></div>
     </dl>
-    <figure class="curve-wrap">
-      <canvas id="curve"></canvas>
-      <figcaption>Høyden på hoftene, lavest nederst. Oransje er signalet, turkis er første bevegelse.</figcaption>
-    </figure>
+    <section class="trials">
+      <h2 id="trials-title">Forsøk</h2>
+      <ol id="trials"></ol>
+      <p id="average" class="average"></p>
+    </section>
+    <section class="explain">
+      <h2>Slik regner siden</h2>
+      <p><strong>Reaksjonstid.</strong> Klokken starter når ballen lyser. Den stopper
+        når den turkise prikken mellom skuldrene krysser en av de oransje strekene.
+        Strekene står en halv skulderbredde ut til hver side.</p>
+      <p><strong>Side.</strong> Riktig når prikken krysser streken på samme side
+        som ballen.</p>
+      <p><strong>Hoftene sank.</strong> Hvor mye lavere den røde prikken mellom
+        hoftene kom de to første sekundene. Regnet i prosent av hvor høyt hoftene
+        var over anklene da ballen lyste.</p>
+      <p><strong>Snitt.</strong> Gjennomsnittet av reaksjonstidene i serien.
+        Tjuvstart og forsøk uten stup telles ikke med.</p>
+      <p><strong>Tjuvstart.</strong> Under 0,1 sekund er for raskt til å være en
+        reaksjon på ballen.</p>
+    </section>
   </aside>
 </main>
 

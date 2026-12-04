@@ -2,44 +2,49 @@ import {
   FilesetResolver,
   PoseLandmarker,
 } from "./vendor/mediapipe/vision_bundle.mjs";
-import {
-  hipY,
-  kneeAngle,
-  lowestPoint,
-  movementOnset,
-  torsoCentre,
-} from "./metrics.js";
-import { drawCurve, drawPose } from "./skeleton.js";
+import { averageTime, hipDrop, measure, reaction, startFrame } from "./metrics.js";
+import { drawGuides, drawPose } from "./skeleton.js";
 
-const CURVE_WINDOW_S = 4;
 const KEEP_S = 12;
 const CUE_VISIBLE_MS = 900;
 const RESULT_WINDOW_S = 2;
+const FIRST_CUE_MS = [3000, 5000];
+// The next ball comes 8–11 s after a trial ends, so at least 10 s between balls.
+const NEXT_CUE_MS = [8000, 11000];
 
 const $ = (id) => document.getElementById(id);
 const video = $("video");
 const overlay = $("overlay");
-const curve = $("curve");
-const stage = $("stage");
 const cue = $("cue");
 const status = $("status");
 
 const state = {
   landmarker: null,
-  mode: null,
-  frames: new Map(),
+  frames: [],
   cueT: null,
   cueSide: null,
-  result: null,
+  reaction: null,
+  done: false,
   looping: false,
+  series: null,
 };
+
+const SIDE = { left: "venstre", right: "høyre" };
+
+function between([lo, hi]) {
+  return lo + Math.random() * (hi - lo);
+}
+
+function formatTime(seconds) {
+  return `${seconds.toFixed(2).replace(".", ",")} s`;
+}
 
 function setStatus(text) {
   status.textContent = text;
 }
 
-function show(id, on) {
-  $(id).hidden = !on;
+function now() {
+  return performance.now() / 1000;
 }
 
 async function loadModel() {
@@ -59,69 +64,37 @@ async function loadModel() {
   }
 }
 
-function now() {
-  return performance.now() / 1000;
-}
-
-function frameTime() {
-  return state.mode === "camera" ? now() : video.currentTime;
-}
-
-function sortedFrames() {
-  return [...state.frames.values()].sort((a, b) => a.t - b.t);
-}
-
-function resetMeasurements() {
-  state.frames.clear();
+function clearResult() {
   state.cueT = null;
   state.cueSide = null;
-  state.result = null;
-  renderResult();
-}
-
-function trimCameraFrames() {
-  const cutoff = now() - KEEP_S;
-  for (const [key, f] of state.frames) {
-    if (f.t < cutoff) state.frames.delete(key);
-  }
-}
-
-function sizeCanvases() {
-  overlay.width = video.videoWidth;
-  overlay.height = video.videoHeight;
-  curve.width = curve.clientWidth * devicePixelRatio;
-  curve.height = curve.clientHeight * devicePixelRatio;
+  state.reaction = null;
+  state.done = false;
+  $("reaction").textContent = "–";
+  $("side").textContent = "–";
+  $("drop").textContent = "–";
 }
 
 function processFrame() {
   if (!state.landmarker || video.readyState < 2) return;
-  const t = frameTime();
+  const t = now();
   const res = state.landmarker.detectForVideo(video, performance.now());
+  const lm = res.landmarks[0];
+  const frame = lm
+    ? { t, ...measure(lm) }
+    : { t, shoulderX: null, shoulderWidth: null, hipY: null, floorY: null };
+  state.frames.push(frame);
+  state.frames = state.frames.filter((f) => f.t > t - KEEP_S);
+
   const ctx = overlay.getContext("2d");
   ctx.clearRect(0, 0, overlay.width, overlay.height);
-  const lm = res.landmarks[0];
-  const frame = { t, centre: null, hipY: null, knee: null };
   if (lm) {
     drawPose(ctx, lm, overlay.width, overlay.height);
-    frame.centre = torsoCentre(lm);
-    frame.hipY = hipY(lm);
-    frame.knee = kneeAngle(lm);
+    // Before the ball the lines follow the keeper. From the ball they stay put.
+    const guide =
+      state.cueT === null ? startFrame([frame], t) : startFrame(state.frames, state.cueT);
+    drawGuides(ctx, lm, guide, overlay.width, overlay.height);
   }
-  state.frames.set(Math.round(t * 1000), frame);
-  if (state.mode === "camera") trimCameraFrames();
-
-  $("knee").textContent = frame.knee === null ? "–" : `${Math.round(frame.knee)}°`;
-  updateResult();
-  // Freeze the curve around the cue once there is a result.
-  const [from, to] = state.result
-    ? [state.cueT - 1, state.cueT + CURVE_WINDOW_S - 1]
-    : [t - CURVE_WINDOW_S, t];
-  const frames = sortedFrames().filter((f) => f.t >= from && f.t <= to);
-  drawCurve(curve.getContext("2d"), frames, curve.width, curve.height, {
-    cue: state.cueT ?? undefined,
-    onset: state.result?.onset !== undefined ? state.cueT + state.result.onset : undefined,
-    lowest: state.result?.lowest,
-  });
+  updateResult(t);
 }
 
 function loop() {
@@ -131,174 +104,143 @@ function loop() {
   else requestAnimationFrame(loop);
 }
 
-function startLoop() {
-  if (state.looping) return;
-  state.looping = true;
-  loop();
-}
-
-function updateResult() {
-  if (state.cueT === null || state.result) return;
-  const frames = sortedFrames();
-  const found = movementOnset(frames, state.cueT);
-  if (!found) {
-    if (state.mode === "camera" && now() - state.cueT > RESULT_WINDOW_S) {
-      setStatus("Fant ingen bevegelse. Prøv igjen med hele kroppen i bildet.");
-      state.cueT = null;
+function updateResult(t) {
+  if (state.cueT === null || state.done) return;
+  if (!state.reaction) {
+    const found = reaction(state.frames, state.cueT);
+    if (found) {
+      // The camera view is mirrored, so flip the side to match the screen.
+      const direction = found.direction === "left" ? "right" : "left";
+      state.reaction = { ...found, direction };
+      showReaction();
     }
-    return;
   }
-  if (found.falseStart) {
-    state.result = { falseStart: true };
-    renderResult();
-    return;
+  if (t - state.cueT < RESULT_WINDOW_S) return;
+  state.done = true;
+  const r = state.reaction;
+  if (r && !r.falseStart) {
+    r.drop = hipDrop(state.frames, state.cueT, state.cueT + RESULT_WINDOW_S);
+    $("drop").textContent = r.drop === null ? "–" : `${Math.round(r.drop * 100)} %`;
   }
-  // The camera view is mirrored, so flip direction to match what is shown.
-  let direction = found.direction;
-  if (state.mode === "camera") direction = direction === "left" ? "right" : "left";
-  const lowest = lowestPoint(frames, state.cueT, state.cueT + RESULT_WINDOW_S);
-  state.result = { ...found, direction, lowest };
-  renderResult();
+  finishTrial(r ? { ...r, rightSide: r.direction === state.cueSide } : null);
 }
 
-const SIDE = { left: "venstre", right: "høyre" };
+function finishTrial(result) {
+  const series = state.series;
+  if (!series) return;
+  series.trials.push(result);
+  renderTrials();
+  if (series.trials.length >= series.total) {
+    stopSeries();
+    setStatus("Serien er ferdig. Velg antall og start på nytt for en ny serie.");
+    return;
+  }
+  setStatus(`Klar for reaksjon ${series.trials.length + 1} av ${series.total}. Still deg i grunnstilling …`);
+  series.timer = setTimeout(cueBall, between(NEXT_CUE_MS));
+}
 
-function renderResult() {
-  const r = state.result;
-  if (r?.falseStart) {
-    $("reaction").textContent = "Tjuvstart";
-    $("direction").textContent = "–";
-    $("lowest").textContent = "–";
-    setStatus("Tjuvstart. Stå i ro til ballen kommer, og prøv igjen.");
-    return;
-  }
-  $("reaction").textContent = r ? `${Math.round(r.onset * 1000)} ms` : "–";
-  if (!r) {
-    $("direction").textContent = "–";
-    $("lowest").textContent = "–";
-    return;
-  }
-  const side = SIDE[r.direction];
-  $("direction").textContent =
-    state.cueSide === null
-      ? `Mot ${side}`
-      : r.direction === state.cueSide
-        ? `Riktig side (${side})`
-        : `Feil side (${side})`;
-  $("lowest").textContent = r.lowest
-    ? `${Math.round((r.lowest.t - state.cueT) * 1000)} ms`
-    : "–";
-  setStatus(
-    state.mode === "camera"
-      ? "Ferdig. Trykk «Reaksjonstest» for et nytt forsøk."
-      : "Ferdig. Marker et nytt skudd eller last opp en annen video.",
+function trialText(r) {
+  if (!r) return "Fant ingen stup";
+  if (r.falseStart) return "Tjuvstart";
+  const side = r.rightSide ? "riktig side" : "feil side";
+  const drop = r.drop === null || r.drop === undefined ? "" : `, hoftene sank ${Math.round(r.drop * 100)} %`;
+  return `${formatTime(r.time)}, ${side}${drop}`;
+}
+
+function renderTrials() {
+  const series = state.series;
+  const trials = series ? series.trials : [];
+  $("trials-title").textContent = series ? `Forsøk ${trials.length} av ${series.total}` : "Forsøk";
+  $("trials").replaceChildren(
+    ...trials.map((r) => {
+      const li = document.createElement("li");
+      li.textContent = trialText(r);
+      return li;
+    }),
   );
+  const avg = averageTime(trials);
+  $("average").textContent = avg === null ? "" : `Snitt ${formatTime(avg)}`;
+}
+
+function showReaction() {
+  const r = state.reaction;
+  if (r.falseStart) {
+    $("reaction").textContent = "Tjuvstart";
+    setStatus("Tjuvstart. Stå i ro til ballen lyser, og prøv igjen.");
+    return;
+  }
+  $("reaction").textContent = formatTime(r.time);
+  const right = r.direction === state.cueSide;
+  $("side").textContent = right ? "Riktig" : `Feil (${SIDE[r.direction]})`;
 }
 
 async function useCamera() {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
+    video.srcObject = await navigator.mediaDevices.getUserMedia({
       video: { width: 1280, height: 720 },
       audio: false,
     });
-    if (video.src) URL.revokeObjectURL(video.src);
-    video.removeAttribute("src");
-    video.controls = false;
-    video.srcObject = stream;
-    state.mode = "camera";
-    stage.classList.add("mirrored");
-    show("btn-reaction", true);
-    show("btn-shot", false);
-    resetMeasurements();
     await video.play();
-    sizeCanvases();
-    setStatus("Stå 2–3 meter fra kameraet så hele kroppen er med.");
-    startLoop();
+    overlay.width = video.videoWidth;
+    overlay.height = video.videoHeight;
+    $("btn-camera").hidden = true;
+    $("btn-reaction").hidden = false;
+    $("count-wrap").hidden = false;
+    setStatus("Stå 2–3 meter fra kameraet, med ansiktet mot det og hele kroppen i bildet.");
+    state.looping = true;
+    loop();
   } catch {
     setStatus("Fikk ikke tilgang til kameraet. Sjekk tillatelsen i nettleseren.");
   }
 }
 
-function useVideo(file) {
-  const stream = video.srcObject;
-  if (stream) stream.getTracks().forEach((track) => track.stop());
-  video.srcObject = null;
-  if (video.src) URL.revokeObjectURL(video.src);
-  video.src = URL.createObjectURL(file);
-  video.controls = true;
-  video.playbackRate = 0.5;
-  state.mode = "video";
-  stage.classList.remove("mirrored");
-  show("btn-reaction", false);
-  show("btn-shot", true);
-  resetMeasurements();
-  video.addEventListener(
-    "loadeddata",
-    () => {
-      sizeCanvases();
-      setStatus("Spill av til skuddet, pause og trykk «Marker skudd». Spill så videre.");
-      startLoop();
-    },
-    { once: true },
-  );
-}
-
-function reactionTest() {
-  state.cueT = null;
-  state.cueSide = null;
-  state.result = null;
-  renderResult();
-  setStatus("Still deg i grunnstilling og vent på ballen …");
-  const delay = 2000 + Math.random() * 2000;
+function cueBall() {
+  clearResult();
+  const side = Math.random() < 0.5 ? "left" : "right";
+  cue.className = `cue cue-${side}`;
+  cue.hidden = false;
+  state.cueSide = side;
+  state.cueT = now();
+  setStatus(`Stup! Reaksjon ${state.series.trials.length + 1} av ${state.series.total}`);
   setTimeout(() => {
-    const side = Math.random() < 0.5 ? "left" : "right";
-    cue.className = `cue cue-${side}`;
-    cue.hidden = false;
-    state.cueSide = side;
-    state.cueT = now();
-    setStatus("Stup!");
-    setTimeout(() => {
-      cue.hidden = true;
-    }, CUE_VISIBLE_MS);
-  }, delay);
+    cue.hidden = true;
+  }, CUE_VISIBLE_MS);
 }
 
-function markShot() {
-  const t = video.currentTime;
-  state.cueT = t;
-  state.cueSide = null;
-  state.result = null;
-  renderResult();
-  const before = sortedFrames().filter((f) => f.centre && f.t >= t - 0.3 && f.t <= t);
-  setStatus(
-    before.length < 3
-      ? "Spill av et sekund før skuddet først, så modellen ser grunnstillingen."
-      : "Skuddet er markert. Spill av videre for å måle.",
-  );
+function startSeries() {
+  stopSeries();
+  clearResult();
+  state.series = { total: Number($("count").value), trials: [], timer: null };
+  renderTrials();
+  $("btn-reaction").hidden = true;
+  $("btn-stop").hidden = false;
+  $("count").disabled = true;
+  setStatus(`Still deg i grunnstilling og vent på ballen. Reaksjon 1 av ${state.series.total}.`);
+  state.series.timer = setTimeout(cueBall, between(FIRST_CUE_MS));
+}
+
+// Ends the series but keeps its times on screen.
+function stopSeries() {
+  if (state.series) clearTimeout(state.series.timer);
+  state.cueT = null;
+  cue.hidden = true;
+  $("btn-reaction").hidden = false;
+  $("btn-stop").hidden = true;
+  $("count").disabled = false;
 }
 
 $("btn-camera").addEventListener("click", useCamera);
-$("file").addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if (file) useVideo(file);
-});
-$("btn-reaction").addEventListener("click", reactionTest);
-$("btn-shot").addEventListener("click", markShot);
-$("btn-reset").addEventListener("click", () => {
-  resetMeasurements();
-  setStatus("Nullstilt.");
-});
-window.addEventListener("resize", () => {
-  if (state.mode) sizeCanvases();
+$("btn-reaction").addEventListener("click", startSeries);
+$("btn-stop").addEventListener("click", () => {
+  stopSeries();
+  setStatus("Stoppet. Tidene står til du starter en ny serie.");
 });
 
 setStatus("Laster modellen …");
 loadModel()
   .then((landmarker) => {
     state.landmarker = landmarker;
-    setStatus("Klar. Velg kamera eller last opp en video.");
+    setStatus("Klar. Trykk «Bruk kamera».");
     $("btn-camera").disabled = false;
-    $("file").disabled = false;
-    $("btn-upload").setAttribute("aria-disabled", "false");
   })
   .catch(() => setStatus("Modellen lastet ikke. Last siden på nytt."));

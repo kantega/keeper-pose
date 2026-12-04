@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  angleDeg,
-  hipY,
-  kneeAngle,
-  lowestPoint,
-  movementOnset,
-  torsoCentre,
-} from "../web/metrics.js";
+import { averageTime, hipDrop, measure, reaction, startFrame } from "../web/metrics.js";
 
 function pose(overrides = {}) {
   const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }));
@@ -17,10 +10,8 @@ function pose(overrides = {}) {
     12: { x: 0.55, y: 0.3 },
     23: { x: 0.46, y: 0.5 },
     24: { x: 0.54, y: 0.5 },
-    25: { x: 0.46, y: 0.65 },
-    26: { x: 0.54, y: 0.65 },
-    27: { x: 0.46, y: 0.8 },
-    28: { x: 0.54, y: 0.8 },
+    27: { x: 0.46, y: 0.9 },
+    28: { x: 0.54, y: 0.9 },
   };
   for (const [i, p] of Object.entries({ ...base, ...overrides })) {
     lm[i] = { visibility: 1, ...p };
@@ -28,80 +19,70 @@ function pose(overrides = {}) {
   return lm;
 }
 
-test("angleDeg gives a right angle", () => {
-  assert.equal(Math.round(angleDeg({ x: 0, y: 1 }, { x: 0, y: 0 }, { x: 1, y: 0 })), 90);
-});
-
-test("angleDeg returns null for a zero-length vector", () => {
-  assert.equal(angleDeg({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 1, y: 0 }), null);
-});
-
-test("kneeAngle is 180 for straight legs", () => {
-  assert.equal(Math.round(kneeAngle(pose())), 180);
-});
-
-test("kneeAngle drops when the knees bend", () => {
-  const bent = pose({ 25: { x: 0.4, y: 0.65 }, 26: { x: 0.6, y: 0.65 } });
-  assert.ok(kneeAngle(bent) < 140);
-});
-
-test("kneeAngle ignores a hidden leg and returns null with none", () => {
-  const oneLeg = pose({ 27: { x: 0.46, y: 0.8, visibility: 0.1 } });
-  assert.equal(Math.round(kneeAngle(oneLeg)), 180);
-  const none = pose({
-    27: { x: 0.46, y: 0.8, visibility: 0.1 },
-    28: { x: 0.54, y: 0.8, visibility: 0.1 },
-  });
-  assert.equal(kneeAngle(none), null);
-});
-
-test("torsoCentre and hipY", () => {
-  const c = torsoCentre(pose());
-  assert.ok(Math.abs(c.x - 0.5) < 1e-9);
-  assert.ok(Math.abs(c.y - 0.4) < 1e-9);
-  assert.ok(Math.abs(c.size - 0.2) < 1e-9);
-  assert.equal(hipY(pose()), 0.5);
-});
-
-function series(moveAt, dx) {
-  const frames = [];
-  for (let i = 0; i <= 60; i++) {
-    const t = i / 30;
-    const shift = t >= moveAt ? dx * (t - moveAt) * 10 : 0;
-    frames.push({ t, centre: { x: 0.5 + shift, y: 0.4, size: 0.2 }, hipY: 0.5 });
-  }
-  return frames;
+// Standing keeper: shoulders at x 0.5, width 0.1, hips at y 0.5, ankles at 0.9.
+function frame(t, shoulderX = 0.5, hipY = 0.5) {
+  return { t, shoulderX, shoulderWidth: 0.1, hipY, floorY: 0.9 };
 }
 
-test("movementOnset finds the first movement after the cue", () => {
-  const r = movementOnset(series(1.2, -0.05), 1.0);
+test("measure finds the point between the shoulders, hips and the lower ankle", () => {
+  const m = measure(pose({ 27: { x: 0.46, y: 0.88 } }));
+  assert.equal(m.shoulderX.toFixed(2), "0.50");
+  assert.equal(m.shoulderWidth.toFixed(2), "0.10");
+  assert.equal(m.hipY.toFixed(2), "0.50");
+  assert.equal(m.floorY.toFixed(2), "0.90");
+});
+
+test("measure returns null for parts the model cannot see", () => {
+  const m = measure(pose({ 11: { x: 0.45, y: 0.3, visibility: 0.1 } }));
+  assert.equal(m.shoulderX, null);
+  assert.equal(m.shoulderWidth, null);
+  assert.notEqual(m.hipY, null);
+});
+
+test("startFrame is the last complete frame at the cue", () => {
+  const series = [frame(0.8), frame(0.9), { ...frame(1), shoulderX: null }, frame(1.1)];
+  assert.equal(startFrame(series, 1).t, 0.9);
+});
+
+test("reaction stops when the point crosses half a shoulder width", () => {
+  // The line is at 0.5 - 0.05 = 0.45. 0.46 is inside, 0.44 is past it.
+  const series = [frame(1), frame(1.2, 0.48), frame(1.3, 0.46), frame(1.4, 0.44)];
+  const r = reaction(series, 1);
+  assert.equal(r.time.toFixed(2), "0.40");
   assert.equal(r.direction, "left");
-  assert.ok(r.onset > 0.2 && r.onset < 0.35, `onset ${r.onset}`);
+  assert.equal(r.falseStart, false);
 });
 
-test("movementOnset reports right and null without movement", () => {
-  assert.equal(movementOnset(series(1.2, 0.05), 1.0).direction, "right");
-  assert.equal(movementOnset(series(99, 0.05), 1.0), null);
+test("reaction gives the right side", () => {
+  const r = reaction([frame(1), frame(1.35, 0.56)], 1);
+  assert.equal(r.direction, "right");
 });
 
-test("movementOnset needs a baseline before the cue", () => {
-  assert.equal(movementOnset(series(1.2, 0.05), 0.0), null);
+test("reaction under 0.1 seconds is a false start", () => {
+  const r = reaction([frame(1), frame(1.05, 0.4)], 1);
+  assert.equal(r.falseStart, true);
 });
 
-test("lowestPoint picks the largest hip y in the window", () => {
-  const frames = [
-    { t: 0.1, hipY: 0.5 },
-    { t: 0.2, hipY: 0.62 },
-    { t: 0.3, hipY: null },
-    { t: 0.9, hipY: 0.7 },
-  ];
-  assert.equal(lowestPoint(frames, 0, 0.5).t, 0.2);
+test("reaction is null before the point crosses a line", () => {
+  assert.equal(reaction([frame(1), frame(1.5, 0.47)], 1), null);
+  assert.equal(reaction([frame(1.5, 0.3)], 1), null);
 });
 
-test("movementOnset flags movement during the baseline as a false start", () => {
-  assert.deepEqual(movementOnset(series(0.8, 0.05), 1.0), { falseStart: true });
+test("hipDrop is the share of the start height the hips sank", () => {
+  // Hips 0.4 above the ankles at the cue, lowest 0.1 further down: 25 %.
+  const series = [frame(1), frame(1.3, 0.5, 0.55), frame(1.6, 0.5, 0.6), frame(1.9, 0.5, 0.58)];
+  assert.equal(hipDrop(series, 1, 3).toFixed(2), "0.25");
 });
 
-test("movementOnset flags a reaction under 100 ms as a false start", () => {
-  assert.deepEqual(movementOnset(series(1.0, 0.2), 1.0), { falseStart: true });
+test("hipDrop ignores frames after the window and clamps to 0..1", () => {
+  const series = [frame(1), frame(1.5, 0.5, 0.45), frame(4, 0.5, 0.7)];
+  assert.equal(hipDrop(series, 1, 3), 0);
+  assert.equal(hipDrop([frame(1), frame(1.5, 0.5, 1.2)], 1, 3), 1);
+  assert.equal(hipDrop([frame(1)], 1, 3), null);
+});
+
+test("averageTime skips false starts and missing stups", () => {
+  const trials = [{ time: 0.4 }, { time: 0.05, falseStart: true }, null, { time: 0.5 }];
+  assert.equal(averageTime(trials).toFixed(2), "0.45");
+  assert.equal(averageTime([null]), null);
 });

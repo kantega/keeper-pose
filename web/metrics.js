@@ -1,19 +1,23 @@
 // Pure measurement functions on MediaPipe pose landmarks.
 // Landmarks are normalised: x and y in 0..1, y grows downwards.
+//
+// Three rules, all measured from the frame at the moment the ball lights up:
+// - reaction time: time until the point between the shoulders is more than
+//   half a shoulder width away from where it stood
+// - side: which way that point went
+// - hip drop: how much lower the hips got, as a share of their height above
+//   the ankles
 
 export const LM = {
-  nose: 0,
   leftShoulder: 11,
   rightShoulder: 12,
-  leftWrist: 15,
-  rightWrist: 16,
   leftHip: 23,
   rightHip: 24,
-  leftKnee: 25,
-  rightKnee: 26,
   leftAnkle: 27,
   rightAnkle: 28,
 };
+
+export const FALSE_START_S = 0.1;
 
 const MIN_VISIBILITY = 0.5;
 
@@ -21,105 +25,88 @@ function visible(p) {
   return p !== undefined && (p.visibility ?? 1) >= MIN_VISIBILITY;
 }
 
-function mid(a, b) {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-
-function dist(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
-/** Angle ABC in degrees, with B as the vertex. */
-export function angleDeg(a, b, c) {
-  const v1 = { x: a.x - b.x, y: a.y - b.y };
-  const v2 = { x: c.x - b.x, y: c.y - b.y };
-  const len = Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y);
-  if (len === 0) return null;
-  const cos = Math.min(1, Math.max(-1, (v1.x * v2.x + v1.y * v2.y) / len));
-  return (Math.acos(cos) * 180) / Math.PI;
-}
-
-/** Mean knee angle over the visible legs. 180 is a straight leg. */
-export function kneeAngle(lm) {
-  const legs = [
-    [LM.leftHip, LM.leftKnee, LM.leftAnkle],
-    [LM.rightHip, LM.rightKnee, LM.rightAnkle],
-  ];
-  const angles = legs
-    .filter((ids) => ids.every((i) => visible(lm[i])))
-    .map(([h, k, a]) => angleDeg(lm[h], lm[k], lm[a]))
-    .filter((v) => v !== null);
-  if (angles.length === 0) return null;
-  return angles.reduce((s, v) => s + v, 0) / angles.length;
-}
-
-/** Centre of the torso (shoulders and hips), or null if not visible. */
-export function torsoCentre(lm) {
-  const ids = [LM.leftShoulder, LM.rightShoulder, LM.leftHip, LM.rightHip];
-  if (!ids.every((i) => visible(lm[i]))) return null;
-  const s = mid(lm[LM.leftShoulder], lm[LM.rightShoulder]);
-  const h = mid(lm[LM.leftHip], lm[LM.rightHip]);
-  return { x: (s.x + h.x) / 2, y: (s.y + h.y) / 2, size: dist(s, h) };
-}
-
-/** Hip centre height as y (larger is lower in the image). */
-export function hipY(lm) {
-  if (!visible(lm[LM.leftHip]) || !visible(lm[LM.rightHip])) return null;
-  return mid(lm[LM.leftHip], lm[LM.rightHip]).y;
-}
-
 /**
- * First movement after a cue.
- *
- * series: [{ t: seconds, centre: {x, y, size} | null }]
- * Baseline is the mean torso position in the window before the cue.
- * Movement starts when the torso has moved more than `threshold` torso
- * lengths, or three times the baseline jitter if that is larger. Jitter above
- * twice the threshold means the keeper was already moving.
- *
- * Returns { onset: seconds after cue, direction: "left" | "right" } or null.
- * Direction is in image coordinates as displayed. Movement that starts
- * before the cue, or sooner than `minReaction` after it, is flagged as
- * { falseStart: true }, the same 100 ms limit athletics uses.
+ * The four numbers the rules need from one frame, or null for each one the
+ * model cannot see: shoulderX (point between the shoulders), shoulderWidth,
+ * hipY (point between the hips) and floorY (the lower ankle).
  */
-export function movementOnset(series, cueT, opts = {}) {
-  const baselineS = opts.baselineS ?? 0.3;
-  const threshold = opts.threshold ?? 0.08;
-  const minReaction = opts.minReaction ?? 0.1;
-  const base = series.filter(
-    (f) => f.centre && f.t >= cueT - baselineS && f.t <= cueT,
-  );
-  if (base.length < 3) return null;
-  const bx = base.reduce((s, f) => s + f.centre.x, 0) / base.length;
-  const by = base.reduce((s, f) => s + f.centre.y, 0) / base.length;
-  const size = base.reduce((s, f) => s + f.centre.size, 0) / base.length;
-  if (size === 0) return null;
-  const jitter = Math.max(
-    ...base.map((f) => Math.hypot(f.centre.x - bx, f.centre.y - by) / size),
-  );
-  if (jitter > 2 * threshold) return { falseStart: true };
-  const limit = Math.max(threshold, 3 * jitter);
-  const moved = series.find(
-    (f) =>
-      f.centre &&
-      f.t > cueT &&
-      Math.hypot(f.centre.x - bx, f.centre.y - by) / size > limit,
-  );
-  if (!moved) return null;
-  if (moved.t - cueT < minReaction) return { falseStart: true };
+export function measure(lm) {
+  const ls = lm[LM.leftShoulder];
+  const rs = lm[LM.rightShoulder];
+  const lh = lm[LM.leftHip];
+  const rh = lm[LM.rightHip];
+  const shoulders = visible(ls) && visible(rs);
+  const hips = visible(lh) && visible(rh);
+  const ankles = [lm[LM.leftAnkle], lm[LM.rightAnkle]].filter(visible);
   return {
-    onset: moved.t - cueT,
-    direction: moved.centre.x < bx ? "left" : "right",
+    shoulderX: shoulders ? (ls.x + rs.x) / 2 : null,
+    shoulderWidth: shoulders ? Math.abs(ls.x - rs.x) : null,
+    hipY: hips ? (lh.y + rh.y) / 2 : null,
+    floorY: ankles.length ? Math.max(...ankles.map((a) => a.y)) : null,
   };
 }
 
-/** Frame with the lowest hip centre between two times. */
-export function lowestPoint(series, fromT, toT) {
-  let best = null;
+function complete(f) {
+  return (
+    f.shoulderX !== null &&
+    f.shoulderWidth > 0 &&
+    f.hipY !== null &&
+    f.floorY !== null &&
+    f.floorY > f.hipY
+  );
+}
+
+/** The last frame at or before the cue where all four numbers are seen. */
+export function startFrame(series, cueT) {
+  let start = null;
   for (const f of series) {
-    if (f.hipY === null || f.hipY === undefined) continue;
-    if (f.t < fromT || f.t > toT) continue;
-    if (best === null || f.hipY > best.hipY) best = f;
+    if (f.t <= cueT && complete(f)) start = f;
   }
-  return best;
+  return start;
+}
+
+/**
+ * Reaction time in seconds, direction in image coordinates and whether it
+ * was too fast to be a reaction to the ball. Null until the point between
+ * the shoulders has crossed a line.
+ */
+export function reaction(series, cueT) {
+  const start = startFrame(series, cueT);
+  if (!start) return null;
+  const limit = start.shoulderWidth / 2;
+  const moved = series.find(
+    (f) =>
+      f.t > cueT &&
+      f.shoulderX !== null &&
+      Math.abs(f.shoulderX - start.shoulderX) > limit,
+  );
+  if (!moved) return null;
+  const time = moved.t - cueT;
+  return {
+    time,
+    direction: moved.shoulderX < start.shoulderX ? "left" : "right",
+    falseStart: time < FALSE_START_S,
+  };
+}
+
+/**
+ * How much the hips sank between the cue and `toT`:
+ * (lowest hip − hip at the cue) / (ankles at the cue − hip at the cue),
+ * clamped to 0..1. Null without a start frame or later hip points.
+ */
+export function hipDrop(series, cueT, toT) {
+  const start = startFrame(series, cueT);
+  if (!start) return null;
+  const later = series.filter((f) => f.t > cueT && f.t <= toT && f.hipY !== null);
+  if (later.length === 0) return null;
+  const lowest = Math.max(...later.map((f) => f.hipY));
+  const share = (lowest - start.hipY) / (start.floorY - start.hipY);
+  return Math.min(1, Math.max(0, share));
+}
+
+/** Mean reaction time of the trials that count: no false start, a stup found. */
+export function averageTime(trials) {
+  const times = trials.filter((r) => r && !r.falseStart).map((r) => r.time);
+  if (times.length === 0) return null;
+  return times.reduce((s, t) => s + t, 0) / times.length;
 }

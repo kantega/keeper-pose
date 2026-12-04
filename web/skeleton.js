@@ -53,46 +53,38 @@ export function drawPose(ctx, lm, width, height) {
   }
 }
 
-/** Hip-height curve with optional cue and onset markers. */
-export function drawCurve(ctx, series, width, height, marks = {}) {
-  ctx.clearRect(0, 0, width, height);
-  const pts = series.filter((f) => f.hipY !== null && f.hipY !== undefined);
-  if (pts.length < 2) return;
-  const t0 = pts[0].t;
-  const t1 = pts[pts.length - 1].t;
-  const span = Math.max(t1 - t0, 0.001);
-  const ys = pts.map((f) => f.hipY);
-  const lo = Math.min(...ys);
-  const hi = Math.max(...ys);
-  const range = Math.max(hi - lo, 0.02);
-  const x = (t) => ((t - t0) / span) * width;
-  const y = (v) => 8 + ((v - lo) / range) * (height - 16);
-
-  const line = (t, colour) => {
-    if (t === undefined || t < t0 || t > t1) return;
-    ctx.strokeStyle = colour;
-    ctx.lineWidth = 2;
+/**
+ * The two orange lines half a shoulder width out from `guide`, the coral
+ * line at the hip height of `guide`, and dots on the current point between
+ * the shoulders and between the hips.
+ */
+export function drawGuides(ctx, lm, guide, width, height) {
+  const scale = Math.max(2, width / 320);
+  if (guide) {
+    ctx.lineWidth = 1.5 * scale;
+    ctx.strokeStyle = "#f49727";
+    for (const side of [-1, 1]) {
+      const x = (guide.shoulderX + (side * guide.shoulderWidth) / 2) * width;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#ee3a64";
+    ctx.setLineDash([6 * scale, 4 * scale]);
     ctx.beginPath();
-    ctx.moveTo(x(t), 0);
-    ctx.lineTo(x(t), height);
+    ctx.moveTo(0, guide.hipY * height);
+    ctx.lineTo(width, guide.hipY * height);
     ctx.stroke();
-  };
-  line(marks.cue, "#f49727");
-  line(marks.onset, "#06b3c6");
-
-  ctx.strokeStyle = "#ee3a64";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  pts.forEach((f, i) => {
-    if (i === 0) ctx.moveTo(x(f.t), y(f.hipY));
-    else ctx.lineTo(x(f.t), y(f.hipY));
-  });
-  ctx.stroke();
-
-  if (marks.lowest) {
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(x(marks.lowest.t), y(marks.lowest.hipY), 5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.setLineDash([]);
   }
+  const dot = (a, b, colour) => {
+    if (!seen(lm[a]) || !seen(lm[b])) return;
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(((lm[a].x + lm[b].x) / 2) * width, ((lm[a].y + lm[b].y) / 2) * height, 5 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  dot(11, 12, "#06b3c6");
+  dot(23, 24, "#ee3a64");
 }
