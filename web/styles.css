@@ -1,0 +1,96 @@
+:root {
+  --purple: #27003d;
+  --navy: #19254f;
+  --offwhite: #fff8fc;
+  --coral: #ee3a64;
+  --orange: #f49727;
+  --cyan: #06b3c6;
+  --muted: #a5a5a5;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+body {
+  font-family: "Source Sans 3", "Source Sans Pro", system-ui, sans-serif;
+  background: var(--purple);
+  color: var(--offwhite);
+  min-height: 100vh;
+}
+
+.top { padding: 20px 28px 8px; }
+.top h1 { font-size: 1.8rem; font-weight: 700; }
+.status { margin-top: 6px; font-size: 1.15rem; color: var(--cyan); min-height: 1.5em; }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 1fr);
+  gap: 24px;
+  padding: 12px 28px 28px;
+}
+
+.stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.stage video,
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.stage canvas { pointer-events: none; }
+.stage.mirrored video,
+.stage.mirrored canvas { transform: scaleX(-1); }
+
+.cue {
+  position: absolute;
+  top: 18%;
+  width: 14%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--coral);
+  box-shadow: 0 0 60px var(--coral);
+}
+.cue-left { left: 4%; }
+.cue-right { right: 4%; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+button,
+.button {
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 2px solid var(--offwhite);
+  background: var(--offwhite);
+  color: var(--purple);
+  cursor: pointer;
+}
+button:disabled,
+.button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+button.accent { background: var(--coral); border-color: var(--coral); color: #fff; }
+button.ghost { background: transparent; color: var(--offwhite); }
+.button input { display: none; }
+
+.privacy { margin-top: 10px; color: var(--muted); font-size: 0.95rem; }
+
+.panel { display: flex; flex-direction: column; gap: 20px; }
+.metrics { display: grid; gap: 14px; }
+.metrics div { background: var(--navy); border-radius: 10px; padding: 14px 18px; }
+.metrics dt { font-size: 0.95rem; color: var(--muted); }
+.metrics dd { font-size: 2.2rem; font-weight: 700; margin-top: 2px; }
+#reaction { color: var(--coral); }
+
+.curve-wrap canvas { width: 100%; height: 140px; background: var(--navy); border-radius: 10px; }
+.curve-wrap figcaption { margin-top: 6px; color: var(--muted); font-size: 0.9rem; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+}

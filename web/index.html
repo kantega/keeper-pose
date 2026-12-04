@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pose-analyse for keepere</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <h1>Pose-analyse for keepere</h1>
+  <p id="status" class="status" role="status"></p>
+</header>
+
+<main class="layout">
+  <section class="stage-wrap">
+    <div id="stage" class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="cue" class="cue" hidden></div>
+    </div>
+    <div class="controls">
+      <button id="btn-camera" type="button" disabled>Bruk kamera</button>
+      <label id="btn-upload" class="button" aria-disabled="true">
+        Last opp video
+        <input id="file" type="file" accept="video/*" disabled>
+      </label>
+      <button id="btn-reaction" type="button" class="accent" hidden>Reaksjonstest</button>
+      <button id="btn-shot" type="button" class="accent" hidden>Marker skudd</button>
+      <button id="btn-reset" type="button" class="ghost">Nullstill</button>
+    </div>
+    <p class="privacy">Bildet analyseres på denne maskinen. Ingenting sendes eller lagres.</p>
+  </section>
+
+  <aside class="panel">
+    <dl class="metrics">
+      <div><dt>Kneknekk</dt><dd id="knee">–</dd></div>
+      <div><dt>Reaksjonstid</dt><dd id="reaction">–</dd></div>
+      <div><dt>Retning</dt><dd id="direction">–</dd></div>
+      <div><dt>Lavest tyngdepunkt etter signalet</dt><dd id="lowest">–</dd></div>
+    </dl>
+    <figure class="curve-wrap">
+      <canvas id="curve"></canvas>
+      <figcaption>Høyden på hoftene, lavest nederst. Oransje er signalet, turkis er første bevegelse.</figcaption>
+    </figure>
+  </aside>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
