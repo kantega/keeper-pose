@@ -54,46 +54,10 @@ export function drawPose(ctx, lm, width, height) {
 }
 
 /**
- * The two orange lines half a shoulder width out from `guide`, the coral
- * line at the hip height of `guide`, and dots on the current point between
- * the shoulders and between the hips.
+ * A short orange line half a shoulder width out on each side of each wrist in
+ * `guide`, and a turquoise dot on each wrist now.
  */
 export function drawGuides(ctx, lm, guide, width, height) {
-  const scale = Math.max(2, width / 320);
-  if (guide) {
-    ctx.lineWidth = 1.5 * scale;
-    ctx.strokeStyle = "#f49727";
-    for (const side of [-1, 1]) {
-      const x = (guide.shoulderX + (side * guide.shoulderWidth) / 2) * width;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = "#ee3a64";
-    ctx.setLineDash([6 * scale, 4 * scale]);
-    ctx.beginPath();
-    ctx.moveTo(0, guide.hipY * height);
-    ctx.lineTo(width, guide.hipY * height);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-  const dot = (a, b, colour) => {
-    if (!seen(lm[a]) || !seen(lm[b])) return;
-    ctx.fillStyle = colour;
-    ctx.beginPath();
-    ctx.arc(((lm[a].x + lm[b].x) / 2) * width, ((lm[a].y + lm[b].y) / 2) * height, 5 * scale, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  dot(11, 12, "#06b3c6");
-  dot(23, 24, "#ee3a64");
-}
-
-/**
- * Hand mode: a short orange line half a shoulder width out on each side of
- * each wrist in `guide`, and a turquoise dot on each wrist now.
- */
-export function drawHandGuides(ctx, lm, guide, width, height) {
   const scale = Math.max(2, width / 320);
   const wrists = [
     [15, "leftWristX"],

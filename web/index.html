@@ -21,10 +21,6 @@
     </div>
     <div class="controls">
       <button id="btn-camera" type="button" disabled>Bruk kamera</button>
-      <div id="modes" class="modes" role="group" aria-label="Øvelse" hidden>
-        <button type="button" data-mode="dive" aria-pressed="true">Stup</button>
-        <button type="button" data-mode="hand" aria-pressed="false">Hånd</button>
-      </div>
       <label id="count-wrap" class="count" hidden>Antall
         <select id="count">
           <option>3</option>
@@ -42,7 +38,6 @@
     <dl class="metrics">
       <div><dt>Reaksjonstid</dt><dd id="reaction">–</dd></div>
       <div><dt>Side</dt><dd id="side">–</dd></div>
-      <div id="drop-box"><dt>Hoftene sank</dt><dd id="drop">–</dd></div>
     </dl>
     <section class="trials">
       <h2 id="trials-title">Forsøk</h2>
@@ -51,19 +46,14 @@
     </section>
     <section class="explain">
       <h2>Slik regner siden</h2>
-      <p><strong>Reaksjonstid.</strong> Klokken starter når ballen lyser. Den stopper
-        når den turkise prikken mellom skuldrene krysser en av de oransje strekene.
-        Strekene står en halv skulderbredde ut til hver side.</p>
-      <p><strong>Hånd.</strong> Samme regel på håndleddene. Klokken stopper når
-        den turkise prikken på et håndledd krysser en av de oransje strekene ved
-        siden av den.</p>
-      <p><strong>Side.</strong> Riktig når prikken krysser streken på samme side
-        som ballen.</p>
-      <p><strong>Hoftene sank.</strong> Hvor mye lavere den røde prikken mellom
-        hoftene kom de to første sekundene. Regnet i prosent av hvor høyt hoftene
-        var over anklene da ballen lyste.</p>
+      <p><strong>Reaksjonstid.</strong> Klokken starter når ballen lyser. Den
+        stopper når den turkise prikken på et håndledd krysser en av de oransje
+        strekene ved siden av den. Strekene står en halv skulderbredde ut fra der
+        håndleddet var da ballen lyste.</p>
+      <p><strong>Side.</strong> Riktig når håndleddet går mot samme side som
+        ballen.</p>
       <p><strong>Snitt.</strong> Gjennomsnittet av reaksjonstidene i serien.
-        Tjuvstart og forsøk uten stup telles ikke med.</p>
+        Tjuvstart og forsøk uten bevegelse telles ikke med.</p>
       <p><strong>Tjuvstart.</strong> Under 0,1 sekund er for raskt til å være en
         reaksjon på ballen.</p>
     </section>

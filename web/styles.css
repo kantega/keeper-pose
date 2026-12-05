@@ -86,9 +86,6 @@ button.accent { background: var(--coral); border-color: var(--coral); color: #ff
 #reaction { color: var(--coral); }
 
 button.ghost { background: transparent; color: var(--offwhite); }
-.modes { display: flex; border: 2px solid var(--offwhite); border-radius: 8px; overflow: hidden; }
-.modes button { border: none; border-radius: 0; background: transparent; color: var(--offwhite); }
-.modes button[aria-pressed="true"] { background: var(--offwhite); color: var(--purple); }
 .count { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .count select { font: inherit; padding: 8px 10px; border-radius: 8px; }
 
