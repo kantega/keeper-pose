@@ -26,9 +26,11 @@ npm start
 
 1. Trykk «Bruk kamera» og gi nettleseren tilgang.
 2. Sitt foran kameraet med hendene foran brystet, synlige i bildet.
-3. Velg antall reaksjoner (3, 5 eller 10) og trykk «Start reaksjonstest».
+3. Velg antall reaksjoner (3, 5 eller 10) og hvor mange sekunder det minst
+   skal gå mellom ballene (3–60, standard 10). Trykk «Start reaksjonstest».
 4. Første ball lyser opp etter 3–5 sekunder, på venstre eller høyre side.
-   Deretter går det minst 10 sekunder mellom hver ball.
+   Deretter kommer neste ball etter tiden du valgte, pluss opptil 3 sekunder
+   tilfeldig, så den ikke kan forutses.
 5. Strekk hånden ut mot ballen. Tiden for hvert forsøk kommer i listen
    «Forsøk» etter to sekunder, sammen med snittet så langt.
 6. «Stopp» avslutter serien. Tidene står til du starter en ny.
@@ -38,13 +40,12 @@ bildet vises på skjermen.
 
 ## Slik regner siden
 
-Modellen finner skuldrene og håndleddene i hvert bilde. Alt måles fra bildet i
-det øyeblikket ballen lyser.
+Modellen finner skuldrene og armene i hvert bilde, og siden tegner bare dem.
+Alt måles fra bildet i det øyeblikket ballen lyser.
 
 | Tall | Regel |
 | --- | --- |
-| Reaksjonstid | Fra ballen lyser til et håndledd krysser en av sine oransje streker |
-| Side | Riktig når håndleddet går mot samme side som ballen |
+| Reaksjonstid | Fra ballen lyser til et håndledd krysser en oransje strek |
 | Snitt | Gjennomsnittet av reaksjonstidene i serien, uten tjuvstart og bom |
 | Tjuvstart | Reaksjonstid under 0,1 sekund, samme grense som i friidrett |
 

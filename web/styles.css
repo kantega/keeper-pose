@@ -87,7 +87,8 @@ button.accent { background: var(--coral); border-color: var(--coral); color: #ff
 
 button.ghost { background: transparent; color: var(--offwhite); }
 .count { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.count select { font: inherit; padding: 8px 10px; border-radius: 8px; }
+.count select, .count input { font: inherit; padding: 8px 10px; border-radius: 8px; }
+.count input { width: 4.5em; }
 
 .trials { background: var(--navy); border-radius: 10px; padding: 14px 18px; }
 .trials h2 { font-size: 1.05rem; margin-bottom: 8px; }

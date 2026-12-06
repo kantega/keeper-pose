@@ -3,7 +3,7 @@
 //
 // One rule, measured from the frame at the moment the ball lights up: the
 // clock stops when a wrist is more than half a shoulder width sideways from
-// where it was. The side is the way that wrist moved.
+// where it was.
 
 export const LM = {
   leftShoulder: 11,
@@ -43,8 +43,8 @@ export function startFrame(series, cueT) {
 }
 
 /**
- * Reaction time in seconds, direction in image coordinates and whether it was
- * too fast to be a reaction to the ball. Null until a wrist crosses its line.
+ * Reaction time in seconds and whether it was too fast to be a reaction to the
+ * ball. Null until a wrist crosses its line.
  */
 export function reaction(series, cueT) {
   const start = startFrame(series, cueT);
@@ -56,11 +56,7 @@ export function reaction(series, cueT) {
       if (start[w] === null || f[w] === null || f[w] === undefined) continue;
       if (Math.abs(f[w] - start[w]) <= limit) continue;
       const time = f.t - cueT;
-      return {
-        time,
-        direction: f[w] < start[w] ? "left" : "right",
-        falseStart: time < FALSE_START_S,
-      };
+      return { time, falseStart: time < FALSE_START_S };
     }
   }
   return null;

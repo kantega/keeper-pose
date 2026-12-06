@@ -28,6 +28,10 @@
           <option>10</option>
         </select>
       </label>
+      <label id="gap-wrap" class="count" hidden>Minst
+        <input id="gap" type="number" min="3" max="60" step="1" value="10" inputmode="numeric">
+        sek mellom
+      </label>
       <button id="btn-reaction" type="button" class="accent" hidden>Start reaksjonstest</button>
       <button id="btn-stop" type="button" class="ghost" hidden>Stopp</button>
     </div>
@@ -37,7 +41,6 @@
   <aside class="panel">
     <dl class="metrics">
       <div><dt>Reaksjonstid</dt><dd id="reaction">–</dd></div>
-      <div><dt>Side</dt><dd id="side">–</dd></div>
     </dl>
     <section class="trials">
       <h2 id="trials-title">Forsøk</h2>
@@ -50,8 +53,6 @@
         stopper når den turkise prikken på et håndledd krysser en av de oransje
         strekene ved siden av den. Strekene står en halv skulderbredde ut fra der
         håndleddet var da ballen lyste.</p>
-      <p><strong>Side.</strong> Riktig når håndleddet går mot samme side som
-        ballen.</p>
       <p><strong>Snitt.</strong> Gjennomsnittet av reaksjonstidene i serien.
         Tjuvstart og forsøk uten bevegelse telles ikke med.</p>
       <p><strong>Tjuvstart.</strong> Under 0,1 sekund er for raskt til å være en

@@ -43,12 +43,11 @@ test("reaction stops when a wrist crosses half a shoulder width", () => {
   const series = [frame(1), frame(1.2, 0.45, 0.58), frame(1.35, 0.45, 0.62)];
   const r = reaction(series, 1);
   assert.equal(r.time.toFixed(2), "0.35");
-  assert.equal(r.direction, "right");
   assert.equal(r.falseStart, false);
 });
 
-test("reaction gives the left side", () => {
-  assert.equal(reaction([frame(1), frame(1.3, 0.38)], 1).direction, "left");
+test("reaction counts the left wrist too", () => {
+  assert.equal(reaction([frame(1), frame(1.3, 0.38)], 1).time.toFixed(2), "0.30");
 });
 
 test("reaction under 0.1 seconds is a false start", () => {

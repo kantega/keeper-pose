@@ -9,8 +9,10 @@ const KEEP_S = 12;
 const CUE_VISIBLE_MS = 900;
 const RESULT_WINDOW_S = 2;
 const FIRST_CUE_MS = [3000, 5000];
-// The next ball comes 8–11 s after a trial ends, so at least 10 s between balls.
-const NEXT_CUE_MS = [8000, 11000];
+// The next ball comes the chosen gap after the last one, plus up to 3 s at
+// random so it cannot be timed.
+const GAP_RANDOM_MS = 3000;
+const MIN_GAP_S = 3;
 
 const $ = (id) => document.getElementById(id);
 const video = $("video");
@@ -29,14 +31,11 @@ const state = {
   landmarker: null,
   frames: [],
   cueT: null,
-  cueSide: null,
   reaction: null,
   done: false,
   looping: false,
   series: null,
 };
-
-const SIDE = { left: "venstre", right: "høyre" };
 
 function between([lo, hi]) {
   return lo + Math.random() * (hi - lo);
@@ -73,11 +72,9 @@ async function loadModel() {
 
 function clearResult() {
   state.cueT = null;
-  state.cueSide = null;
   state.reaction = null;
   state.done = false;
   $("reaction").textContent = "–";
-  $("side").textContent = "–";
 }
 
 function processFrame() {
@@ -115,16 +112,14 @@ function updateResult(t) {
   if (!state.reaction) {
     const found = reaction(state.frames, state.cueT);
     if (found) {
-      // The camera view is mirrored, so flip the side to match the screen.
-      const direction = found.direction === "left" ? "right" : "left";
-      state.reaction = { ...found, direction };
+      state.reaction = found;
       showReaction();
     }
   }
   if (t - state.cueT < RESULT_WINDOW_S) return;
   state.done = true;
   const r = state.reaction;
-  finishTrial(r ? { ...r, rightSide: r.direction === state.cueSide } : null);
+  finishTrial(r);
 }
 
 function finishTrial(result) {
@@ -138,13 +133,14 @@ function finishTrial(result) {
     return;
   }
   setStatus(`${TEXT.wait} Reaksjon ${series.trials.length + 1} av ${series.total}.`);
-  series.timer = setTimeout(cueBall, between(NEXT_CUE_MS));
+  const wait = (series.gap - RESULT_WINDOW_S) * 1000 + Math.random() * GAP_RANDOM_MS;
+  series.timer = setTimeout(cueBall, Math.max(0, wait));
 }
 
 function trialText(r) {
   if (!r) return TEXT.miss;
   if (r.falseStart) return "Tjuvstart";
-  return `${formatTime(r.time)}, ${r.rightSide ? "riktig side" : "feil side"}`;
+  return formatTime(r.time);
 }
 
 function renderTrials() {
@@ -170,8 +166,6 @@ function showReaction() {
     return;
   }
   $("reaction").textContent = formatTime(r.time);
-  const right = r.direction === state.cueSide;
-  $("side").textContent = right ? "Riktig" : `Feil (${SIDE[r.direction]})`;
 }
 
 async function useCamera() {
@@ -186,6 +180,7 @@ async function useCamera() {
     $("btn-camera").hidden = true;
     $("btn-reaction").hidden = false;
     $("count-wrap").hidden = false;
+    $("gap-wrap").hidden = false;
     setStatus(TEXT.ready);
     state.looping = true;
     loop();
@@ -199,7 +194,6 @@ function cueBall() {
   const side = Math.random() < 0.5 ? "left" : "right";
   cue.className = `cue cue-${side}`;
   cue.hidden = false;
-  state.cueSide = side;
   state.cueT = now();
   setStatus(`${TEXT.go} Reaksjon ${state.series.trials.length + 1} av ${state.series.total}`);
   setTimeout(() => {
@@ -210,11 +204,14 @@ function cueBall() {
 function startSeries() {
   stopSeries();
   clearResult();
-  state.series = { total: Number($("count").value), trials: [], timer: null };
+  const gap = Math.max(MIN_GAP_S, Math.min(60, Number($("gap").value) || 10));
+  $("gap").value = gap;
+  state.series = { total: Number($("count").value), gap, trials: [], timer: null };
   renderTrials();
   $("btn-reaction").hidden = true;
   $("btn-stop").hidden = false;
   $("count").disabled = true;
+  $("gap").disabled = true;
   setStatus(`${TEXT.wait} Reaksjon 1 av ${state.series.total}.`);
   state.series.timer = setTimeout(cueBall, between(FIRST_CUE_MS));
 }
@@ -227,6 +224,7 @@ function stopSeries() {
   $("btn-reaction").hidden = false;
   $("btn-stop").hidden = true;
   $("count").disabled = false;
+  $("gap").disabled = false;
 }
 
 $("btn-camera").addEventListener("click", useCamera);

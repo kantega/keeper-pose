@@ -1,20 +1,12 @@
-// Draws a pose in the colourful limb style known from OpenPose.
+// Draws shoulders and arms in the colourful limb style known from OpenPose.
 
+// Shoulders and arms only: the test is taken seated at the PC.
 const LIMBS = [
   [11, 12, "#ff0000"],
   [12, 14, "#ff5500"],
   [14, 16, "#ffaa00"],
   [11, 13, "#aaff00"],
   [13, 15, "#55ff00"],
-  [12, 24, "#00ff00"],
-  [24, 26, "#00ff55"],
-  [26, 28, "#00ffaa"],
-  [28, 32, "#00ffff"],
-  [11, 23, "#00aaff"],
-  [23, 25, "#0055ff"],
-  [25, 27, "#0000ff"],
-  [27, 31, "#5500ff"],
-  [23, 24, "#aa00ff"],
 ];
 
 const MIN_VISIBILITY = 0.5;
@@ -36,16 +28,9 @@ export function drawPose(ctx, lm, width, height) {
     ctx.lineTo(lm[b].x * width, lm[b].y * height);
     ctx.stroke();
   }
-  if (seen(lm[0]) && seen(lm[11]) && seen(lm[12])) {
-    ctx.strokeStyle = "#ff00aa";
-    ctx.beginPath();
-    ctx.moveTo(lm[0].x * width, lm[0].y * height);
-    ctx.lineTo(((lm[11].x + lm[12].x) / 2) * width, ((lm[11].y + lm[12].y) / 2) * height);
-    ctx.stroke();
-  }
   ctx.globalAlpha = 1;
   ctx.fillStyle = "#ffffff";
-  for (const i of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
+  for (const i of [11, 12, 13, 14, 15, 16]) {
     if (!seen(lm[i])) continue;
     ctx.beginPath();
     ctx.arc(lm[i].x * width, lm[i].y * height, 1.6 * scale, 0, Math.PI * 2);
